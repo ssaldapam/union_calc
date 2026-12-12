@@ -1,0 +1,904 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>메이플스토리 유니온 계산기 & 비약 시뮬레이터</title>
+  <style>
+    * { box-sizing: border-box; font-family: 'Pretendard', -apple-system, sans-serif; }
+    body { background: #f4f6f9; color: #222; margin: 0; padding: 24px; }
+    .container { max-width: 1020px; margin: 0 auto; }
+    .card { background: #fff; border-radius: 12px; padding: 20px; margin-bottom: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+    h1 { font-size: 22px; margin: 0 0 16px; color: #111; }
+    h2 { font-size: 17px; margin: 0 0 12px; color: #333; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    input, select, button { padding: 10px 14px; border-radius: 8px; border: 1px solid #d0d7de; font-size: 14px; }
+    select { flex: 1; min-width: 220px; }
+    input[type="number"] { width: 120px; }
+    label.checkbox-label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: #334155; cursor: pointer; }
+    button { background: #ff7a00; color: #fff; border: none; font-weight: 600; cursor: pointer; flex: 0 0 auto; }
+    button:hover { background: #e56d00; }
+    button.secondary { background: #2563eb; }
+    button.secondary:hover { background: #1d4ed8; }
+    .char-header { display: flex; gap: 16px; align-items: center; margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px solid #e5e7eb; }
+    .char-header img { width: 72px; height: 72px; border-radius: 10px; background: #f8fafc; border: 1px solid #e2e8f0; object-fit: contain; }
+    .char-meta { font-size: 14px; color: #475569; }
+    .char-meta strong { color: #111; font-size: 16px; }
+    .summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px; margin-top: 12px; }
+    .stat-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px; }
+    .stat-label { font-size: 12px; color: #64748b; margin-bottom: 4px; }
+    .stat-value { font-size: 19px; font-weight: 700; color: #0f172a; }
+    .highlight { color: #ff7a00; }
+    .plus { color: #16a34a; font-weight: 700; }
+    .zero { color: #94a3b8; }
+    .exp-tag { color: #2563eb; font-size: 12px; font-weight: 600; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+    .badge-in { background: #dcfce7; color: #15803d; }
+    .badge-out { background: #f1f5f9; color: #64748b; }
+    .badge-best { background: #ffedd5; color: #c2410c; }
+    .potion-desc { background: #f8fafc; border-left: 3px solid #2563eb; padding: 10px 12px; border-radius: 6px; font-size: 13px; color: #334155; margin-top: 10px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 14px; }
+    th, td { padding: 10px 8px; border-bottom: 1px solid #e5e7eb; text-align: left; }
+    th { background: #f8fafc; color: #475569; font-weight: 600; }
+    .error { color: #dc2626; font-size: 13px; margin-top: 8px; }
+    .info { color: #64748b; font-size: 13px; margin-top: 8px; }
+    .exp-value { font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .exp-rate { color: #2563eb; font-weight: 600; white-space: nowrap; }
+    .exp-muted { color: #94a3b8; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <h1>메이플스토리 유니온 계산기</h1>
+      <div class="row">
+        <select id="worldGroupSelect" onchange="handleWorldGroupChange()">
+          <option value="">계정/월드 불러오는 중...</option>
+        </select>
+        <button onclick="initAccountData()">계정 정보 새로고침</button>
+        <button id="refreshExpButton" onclick="refreshExpData()" disabled>EXP 수동 갱신</button>
+        <button id="refreshUnavailableButton" class="secondary" onclick="refreshUnavailableCharacters()" disabled style="display:none;">&#xC870;&#xD68C;&#xBD88;&#xAC00; &#xCE90;&#xB9AD;&#xD130; OCID &#xC7AC;&#xC870;&#xD68C;</button>
+      </div>
+      <div id="statusMsg" class="info">API 키 확인 중...</div>
+    </div>
+
+    <div id="resultSection" style="display:none;">
+      <div class="card">
+        <h2>내 유니온 현황 (<span id="displayWorldTitle"></span>)</h2>
+        <div class="char-header">
+          <img id="charImage" src="" alt="캐릭터 이미지" />
+          <div class="char-meta">
+            <div>대표 캐릭터 <strong id="charTitleName">-</strong> · <span id="charWorld">-</span></div>
+            <div>직업: <span id="charClass">-</span> · 레벨: <span id="charLevel">-</span></div>
+            <div class="info" style="margin-top:4px;">
+              동일 계정·동일 월드 내 전체 캐릭터 중 <strong>60레벨 이상(제로 최고 1캐릭) 순위 기준 최대 42명</strong> 기준으로 계산합니다.
+            </div>
+          </div>
+        </div>
+        <div class="summary-grid">
+          <div class="stat-box">
+            <div class="stat-label">계산된 유니온 레벨 (상위 42명)</div>
+            <div class="stat-value highlight" id="calcUnionLevel">-</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">공식 API 유니온 레벨</div>
+            <div class="stat-value" id="officialUnionLevel">-</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">유니온 등급 (배치 가능)</div>
+            <div class="stat-value" id="unionGrade">-</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">다음 등급까지 필요한 레벨</div>
+            <div class="stat-value" id="nextGradeRemain">-</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">현재 42위 커트라인 레벨</div>
+            <div class="stat-value" id="actualCutoff">-</div>
+          </div>
+        </div>
+      </div>
+
+    <div class="card">
+        <h2>성장의 비약 추천 시뮬레이터</h2>
+        <div class="row">
+          <select id="potionSelect" onchange="runPotionSimulation()"></select>
+          <input type="number" id="potionCount" value="1" min="1" max="1" disabled placeholder="개수(1개 고정)" />
+          <label class="checkbox-label">
+            <input type="checkbox" id="onlyTop42Filter" onchange="runPotionSimulation()" />
+            유니온 합산 캐릭터 상위 42명만 보기
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="onlyGainFilter" onchange="runPotionSimulation()" />
+            유니온 레벨 상승 캐릭터만 보기
+          </label>
+          <label class="checkbox-label"><input type="checkbox" id="sortByPotionExp" onchange="runPotionSimulation()" /> &#xC9C0;&#xAE09; EXP &#xAE30;&#xC900;&#xC73C;&#xB85C; &#xC815;&#xB82C;</label>
+        </div>
+        <div id="potionDesc" class="potion-desc"></div>
+        <div id="potionSummary" class="info" style="margin-top:10px; font-weight:600;"></div>
+
+        <table id="potionResultTable" style="display:none;">
+          <thead>
+            <tr>
+              <th>추천</th>
+              <th>캐릭터명</th>
+              <th>직업</th>
+              <th>현재 상태</th>
+              <th>현재 레벨</th>
+              <th>예상 도달 레벨</th>
+              <th>캐릭터 상승폭</th>
+              <th>지급 경험치</th>
+              <th>유니온 누적 레벨 상승</th>
+            </tr>
+          </thead>
+          <tbody id="potionResultBody"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h2>월드 내 전체 캐릭터 목록 (<span id="worldCharCount">0</span>명)</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>순위</th>
+              <th>월드</th>
+              <th>직업</th>
+              <th>레벨</th>
+              <th>경험치 진행률</th>
+              <th>유니온 합산 상태</th>
+            </tr>
+          </thead>
+          <tbody id="charTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script src="./config.js"></script>
+  <script src="./expTable.js"></script>
+  <script src="./potions.js"></script>
+  <script>
+    const BASE_URL = "https://open.api.nexon.com/maplestory/v1";
+    let apiKey = "";
+    let worldGroups = [];
+    let currentGroup = null;
+    let currentUnionTotal = 0;
+    let eligibleTop42 = [];
+
+    const GRADES = [
+      { min: 500, name: "노비스 1단계", slots: 9 },
+      { min: 1000, name: "노비스 2단계", slots: 10 },
+      { min: 1500, name: "노비스 3단계", slots: 11 },
+      { min: 2000, name: "노비스 4단계", slots: 12 },
+      { min: 2500, name: "노비스 5단계", slots: 13 },
+      { min: 3000, name: "베테랑 1단계", slots: 18 },
+      { min: 3500, name: "베테랑 2단계", slots: 19 },
+      { min: 4000, name: "베테랑 3단계", slots: 20 },
+      { min: 4500, name: "베테랑 4단계", slots: 21 },
+      { min: 5000, name: "베테랑 5단계", slots: 22 },
+      { min: 5500, name: "마스터 1단계", slots: 27 },
+      { min: 6000, name: "마스터 2단계", slots: 28 },
+      { min: 6500, name: "마스터 3단계", slots: 29 },
+      { min: 7000, name: "마스터 4단계", slots: 30 },
+      { min: 7500, name: "마스터 5단계", slots: 31 },
+      { min: 8000, name: "그랜드 마스터 1단계", slots: 36 },
+      { min: 8500, name: "그랜드 마스터 2단계", slots: 37 },
+      { min: 9000, name: "그랜드 마스터 3단계", slots: 38 },
+      { min: 9500, name: "그랜드 마스터 4단계", slots: 39 },
+      { min: 10000, name: "그랜드 마스터 5단계", slots: 40 },
+      { min: 10500, name: "슈프림 1단계", slots: 41 },
+      { min: 11000, name: "슈프림 2단계", slots: 42 },
+      { min: 11500, name: "슈프림 3단계", slots: 43 },
+      { min: 12000, name: "슈프림 4단계", slots: 44 },
+      { min: 12500, name: "슈프림 5단계", slots: 45 }
+    ];
+
+    function initPotionSelect() {
+      const potions = window.UNION_POTIONS || [];
+      const select = document.getElementById("potionSelect");
+      select.innerHTML = potions
+        .map(p => `<option value="${p.id}">[${p.category}] ${p.name}</option>`)
+        .join("");
+    }
+
+    function resolveApiKey() {
+      const key = (window.NEXON_CONFIG && window.NEXON_CONFIG.apiKey ? window.NEXON_CONFIG.apiKey : "").trim();
+      if (!key) {
+        throw new Error("config.js의 window.NEXON_CONFIG.apiKey 값을 확인해 주세요.");
+      }
+      return key;
+    }
+
+    async function fetchNexonApi(endpoint) {
+      let res;
+      try {
+        res = await fetch(`${BASE_URL}${endpoint}`, {
+          headers: {
+            "x-nxopen-api-key": apiKey,
+            "accept": "application/json"
+          }
+        });
+      } catch (netErr) {
+        const error = new Error(`네트워크 요청 실패 (${BASE_URL}${endpoint}) - ${netErr.message}`);
+        error.status = 0;
+        throw error;
+      }
+
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        const error = new Error(errData.error?.message || `API 오류 (상태 코드: ${res.status})`);
+        error.status = res.status;
+        error.errorCode = errData.error?.name || errData.error?.code || null;
+        error.retryAfter = Number(res.headers.get("Retry-After")) || 0;
+        throw error;
+      }
+      return res.json();
+    }
+
+    // 계정 캐릭터 목록 API에서 받은 OCID를 브라우저 저장소에 보관한다.
+    // API 키는 저장하지 않고 OCID를 계정/월드/캐릭터명 단위로 보관한다.
+    function getOcidCacheKey(accountId, worldName, characterName) {
+      return `union-cal:ocid:${accountId}:${worldName}:${characterName}`;
+    }
+
+    function restoreCharacterOcids(groups) {
+      try {
+        for (const group of groups) {
+          for (const char of group.chars) {
+            const cached = localStorage.getItem(
+              getOcidCacheKey(group.accountId, group.worldName, char.character_name)
+            );
+            if (!char.ocid && cached) char.ocid = cached;
+          }
+        }
+      } catch (err) {
+        console.warn("OCID 저장소를 읽을 수 없습니다.", err);
+      }
+    }
+
+    function rememberCharacterOcids(groups) {
+      try {
+        for (const group of groups) {
+          for (const char of group.chars) {
+            if (char.ocid) {
+              localStorage.setItem(
+                getOcidCacheKey(group.accountId, group.worldName, char.character_name),
+                char.ocid
+              );
+            }
+          }
+        }
+      } catch (err) {
+        console.warn("OCID 저장소를 사용할 수 없습니다.", err);
+      }
+    }
+
+    // 캐릭터 기본 정보(EXP 포함)는 성공한 데이터만 영구 보관한다.
+    // 자동 만료나 필요 시 삭제가 없으므로 자동 갱신 버튼을 눌렀을 때만 다시 조회한다.
+    const BASIC_REQUEST_INTERVAL = 1000;
+    const BASIC_MAX_RETRIES = 4;
+    const basicMemoryCache = new Map();
+    let lastBasicRequestAt = 0;
+    let basicRequestQueue = Promise.resolve();
+
+    // 월드 전환 시 조회가 겹치지 않도록 기본 정보 API를 한 번에 하나씩 실행한다.
+    function enqueueBasicRequest(task) {
+      const run = basicRequestQueue.then(task, task);
+      basicRequestQueue = run.catch(() => {});
+      return run;
+    }
+
+    function getBasicCacheKey(ocid) {
+      return `union-cal:basic:${ocid}`;
+    }
+
+    // OPENAPI00004 is treated as a permanent unsupported-character result.
+    // Remember it by OCID so later loads and manual refreshes skip the same request.
+    const skippedBasicOcids = new Set();
+
+    function getBasicSkipKey(ocid) {
+      return `union-cal:basic-skip:${ocid}`;
+    }
+
+    function isBasicQuerySkipped(ocid) {
+      if (skippedBasicOcids.has(ocid)) return true;
+      try { const reason = localStorage.getItem(getBasicSkipKey(ocid)); return reason === "HTTP_400" || reason === "OPENAPI00004"; }
+      catch (_) { return false; }
+    }
+
+    function rememberBasicQuerySkip(ocid) {
+      skippedBasicOcids.add(ocid);
+      try { localStorage.setItem(getBasicSkipKey(ocid), "HTTP_400"); }
+      catch (err) { console.warn("Unsupported-character status could not be saved.", err); }
+    }
+    function clearBasicQuerySkip(ocid) {
+      skippedBasicOcids.delete(ocid);
+      try { localStorage.removeItem(getBasicSkipKey(ocid)); }
+      catch (err) { console.warn("Unsupported-character status could not be cleared.", err); }
+    }
+
+    // API 응답에서 화면과 유니온 계산에 필요한 필드를 보관한다.
+    // character_exp(캐릭터 누적 경험치)는 제공되지 않으므로 캐시에 저장하지 않는다.
+    function pickBasicFields(data) {
+      if (!data) return null;
+      return {
+        character_image: data.character_image || "",
+        character_exp_rate: data.character_exp_rate == null ? null : Number(data.character_exp_rate)
+      };
+    }
+
+    function readBasicCache(ocid) {
+      const key = getBasicCacheKey(ocid);
+      let entry = basicMemoryCache.get(key) || null;
+      if (!entry) {
+        try {
+          const raw = localStorage.getItem(key);
+          if (raw) entry = JSON.parse(raw);
+        } catch (err) {
+          console.warn("캐릭터 기본 정보 캐시를 읽지 못했습니다.", err);
+        }
+        if (entry) basicMemoryCache.set(key, entry);
+      }
+      if (!entry || !entry.data) return null;
+      // 이전 버전 캐시에는 EXP가 없어 오래된 데이터로 판단해 즉시 제거한다.
+      const compactData = pickBasicFields(entry.data);
+      if (JSON.stringify(compactData) !== JSON.stringify(entry.data)) {
+        entry = { ...entry, data: compactData };
+        basicMemoryCache.set(key, entry);
+        try { localStorage.setItem(key, JSON.stringify(entry)); } catch (_) {}
+      }
+      return entry;
+    }
+
+    function writeBasicCache(ocid, data) {
+      const entry = { data: pickBasicFields(data), fetchedAt: Date.now() };
+      const key = getBasicCacheKey(ocid);
+      basicMemoryCache.set(key, entry);
+      try {
+        localStorage.setItem(key, JSON.stringify(entry));
+      } catch (err) {
+        // 저장 공간 부족으로 localStorage가 실패해도 현재 세션에서는 메모리 캐시를 사용한다.
+        console.warn("캐릭터 기본 정보 캐시를 저장하지 못했습니다.", err);
+      }
+      return entry;
+    }
+
+    function wait(ms) {
+      return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
+    async function waitForBasicRequestSlot() {
+      const elapsed = Date.now() - lastBasicRequestAt;
+      if (lastBasicRequestAt && elapsed < BASIC_REQUEST_INTERVAL) {
+        await wait(BASIC_REQUEST_INTERVAL - elapsed);
+      }
+      lastBasicRequestAt = Date.now();
+    }
+
+    async function fetchCharacterBasicWithRetry(char) {
+      let lastError;
+      for (let attempt = 0; attempt <= BASIC_MAX_RETRIES; attempt++) {
+        await waitForBasicRequestSlot();
+        try {
+          const data = await fetchNexonApi(
+            `/character/basic?ocid=${encodeURIComponent(char.ocid)}`
+          );
+          const compactData = pickBasicFields(data);
+          writeBasicCache(char.ocid, compactData);
+          char.basicData = compactData;
+          char.basicError = null;
+          char.basicFromCache = false;
+          return true;
+        } catch (err) {
+          lastError = err;
+          if (err.status === 400) {
+            rememberBasicQuerySkip(char.ocid);
+            char.basicSkipped = true;
+            break;
+          }
+          const retryable = err.status === 429 || err.status === 500 || err.status === 502 || err.status === 503 || err.status === 504;
+          if (!retryable || attempt === BASIC_MAX_RETRIES) break;
+          const backoff = err.retryAfter > 0
+            ? err.retryAfter * 1000
+            : Math.min(2000 * (2 ** attempt), 30000);
+          await wait(backoff);
+        }
+      }
+      char.basicError = lastError?.message || "캐릭터 정보 조회 실패";
+      return false;
+    }
+
+    async function fetchGroupCharacterBasics(chars, onProgress = null, forceRefresh = false, includeSkipped = false) {
+      let completed = 0;
+      let cacheHits = 0;
+      let fetched = 0;
+      let failed = 0;
+
+      // 순차 처리: 한 번에 두 캐릭터만 요청하고, 캐시가 유효한 캐릭터는 API를 호출하지 않는다.
+      for (const char of chars) {
+        if (!char.ocid) {
+          char.basicData = null;
+          char.basicError = "OCID 없음";
+          failed++;
+        } else if (isBasicQuerySkipped(char.ocid) && !includeSkipped) {
+          char.basicData = null;
+          char.basicError = "HTTP 400: 조회 불가 캐릭터";
+          char.basicSkipped = true;
+          failed++;
+        } else {
+          if (includeSkipped && isBasicQuerySkipped(char.ocid)) clearBasicQuerySkip(char.ocid);
+          char.basicSkipped = false;
+          const cached = readBasicCache(char.ocid);
+          if (cached && !forceRefresh) {
+            char.basicData = cached.data;
+            char.basicError = null;
+            char.basicFromCache = true;
+            cacheHits++;
+          } else {
+            const oldData = cached?.data || char.basicData || null;
+            const ok = await enqueueBasicRequest(() => fetchCharacterBasicWithRetry(char));
+            if (ok) {
+              fetched++;
+            } else {
+              failed++;
+              // 갱신 실패 시 마지막 성공 데이터가 있으면 화면에서 계속 사용한다.
+              if (oldData) {
+                char.basicData = oldData;
+                char.basicFromCache = true;
+                char.basicStale = true;
+              } else {
+                char.basicData = null;
+              }
+            }
+          }
+        }
+        completed++;
+        if (onProgress) onProgress({ completed, total: chars.length, cacheHits, fetched, failed, character: char });
+      }
+      return { total: chars.length, cacheHits, fetched, failed };
+    }
+
+    function computeUnionTop42(chars) {
+      const filtered = [];
+      let bestZero = null;
+
+      for (const c of chars) {
+        if (c.character_level < 60) continue;
+        if (c.character_class === "제로") {
+          if (!bestZero || c.character_level > bestZero.character_level) {
+            bestZero = c;
+          }
+        } else {
+          filtered.push(c);
+        }
+      }
+
+      if (bestZero) filtered.push(bestZero);
+      filtered.sort((a, b) => b.character_level - a.character_level);
+      return filtered.slice(0, 42);
+    }
+
+    function buildWorldGroups(accountList) {
+      const groups = [];
+      for (const acc of accountList || []) {
+        const byWorld = new Map();
+        for (const char of acc.character_list || []) {
+          const w = char.world_name || "기타";
+          if (!byWorld.has(w)) byWorld.set(w, []);
+          byWorld.get(w).push(char);
+        }
+        for (const [worldName, chars] of byWorld.entries()) {
+          const sorted = [...chars].sort((a, b) => b.character_level - a.character_level);
+          groups.push({
+            key: `${acc.account_id}::${worldName}`,
+            accountId: acc.account_id,
+            worldName,
+            chars: sorted,
+            topChar: sorted[0]
+          });
+        }
+      }
+      groups.sort((a, b) => b.chars.length - a.chars.length);
+      return groups;
+    }
+
+    async function initAccountData() {
+      const statusMsg = document.getElementById("statusMsg");
+      const selectEl = document.getElementById("worldGroupSelect");
+      statusMsg.className = "info";
+      statusMsg.textContent = "계정 캐릭터 목록을 불러오는 중...";
+
+      try {
+        apiKey = resolveApiKey();
+        const listData = await fetchNexonApi("/character/list");
+        worldGroups = buildWorldGroups(listData.account_list);
+
+        if (worldGroups.length === 0) {
+          throw new Error("조회할 캐릭터가 없습니다.");
+        }
+
+        selectEl.innerHTML = worldGroups
+          .map((g, idx) => {
+            const shortAcc = g.accountId.slice(0, 6);
+            return `<option value="${idx}">[${g.worldName}] ${g.chars.length}캐릭 · 대표 ${g.topChar.character_name} (Lv.${g.topChar.character_level}) · 계정 ${shortAcc}</option>`;
+          })
+          .join("");
+
+        selectEl.value = "0";
+        await selectWorldGroup(0);
+      } catch (err) {
+        statusMsg.className = "error";
+        statusMsg.textContent = `불러오기 실패: ${err.message}`;
+      }
+    }
+
+    async function handleWorldGroupChange() {
+      const idx = parseInt(document.getElementById("worldGroupSelect").value, 10);
+      if (!Number.isNaN(idx) && worldGroups[idx]) {
+        await selectWorldGroup(idx);
+      }
+    }
+
+    async function selectWorldGroup(idx, forceBasicRefresh = false, includeSkipped = false) {
+      const statusMsg = document.getElementById("statusMsg");
+      const group = worldGroups[idx];
+      currentGroup = group;
+      const refreshExpButton = document.getElementById("refreshExpButton");
+      if (refreshExpButton) refreshExpButton.disabled = forceBasicRefresh;
+
+      statusMsg.className = "info";
+      statusMsg.textContent = `'${group.worldName}' 월드 유니온 정보를 불러오는 중...`;
+
+      try {
+        const rep = group.topChar;
+        // 캐릭터 기본 정보는 순차 조회하며, 기본적으로 영구 캐시를 재사용한다.
+        // forceBasicRefresh가 true면 캐시를 건너뛰고 API에서 다시 가져온다.
+        // 유니온 조회와 캐릭터 EXP 요청은 대기열을 분리해 한 번만 요청한다.
+        const unionPromise = fetchNexonApi(`/user/union?ocid=${encodeURIComponent(rep.ocid)}`).catch(() => ({}));
+        const basicStats = await fetchGroupCharacterBasics(group.chars, progress => {
+          statusMsg.className = "info";
+          statusMsg.textContent = `'${group.worldName}' 캐릭터 조회 ${progress.completed}/${progress.total} · 캐시 ${progress.cacheHits} · 신규 ${progress.fetched} · 실패 ${progress.failed}`;
+        }, forceBasicRefresh, includeSkipped);
+        const unionData = await unionPromise;
+        const basicData = rep.basicData || {};
+
+        eligibleTop42 = computeUnionTop42(group.chars);
+        currentUnionTotal = eligibleTop42.reduce((sum, c) => sum + c.character_level, 0);
+
+        renderResult(group, rep, basicData, unionData);
+        runPotionSimulation();
+        document.getElementById("resultSection").style.display = "block";
+        statusMsg.className = "info";
+        const expLoaded = group.chars.filter(c => c.basicData).length;
+        statusMsg.textContent = `'${group.worldName}' 월드 조회 완료 · EXP ${expLoaded}/${group.chars.length}캐릭 · 캐시 ${basicStats.cacheHits} · 신규 ${basicStats.fetched} · 실패 ${basicStats.failed}`;
+      } catch (err) {
+        statusMsg.className = "error";
+        statusMsg.textContent = `조회 실패: ${err.message}`;
+      }
+    }
+
+    async function refreshExpData() {
+      if (!currentGroup) return;
+      const idx = worldGroups.indexOf(currentGroup);
+      if (idx < 0) return;
+      const button = document.getElementById("refreshExpButton");
+      if (button) button.disabled = true;
+      try {
+        await selectWorldGroup(idx, true);
+      } finally {
+        if (button) button.disabled = false;
+      }
+    }
+
+    async function refreshUnavailableCharacters() {
+      if (!currentGroup) return;
+      const unavailableChars = currentGroup.chars.filter(char =>
+        char.ocid && (char.basicSkipped || isBasicQuerySkipped(char.ocid))
+      );
+      if (!unavailableChars.length) return;
+
+      const confirmed = window.confirm(
+        unavailableChars.length + "\uBA85\uC758 \uC870\uD68C\uBD88\uAC00 \uCE90\uB9AD\uD130\uC5D0 \uB300\uD574 OCID \uCE90\uC2DC\uC640 \uC870\uD68C\uBD88\uAC00 \uAE30\uB85D\uC744 \uC0AD\uC81C\uD558\uACE0, \uCE90\uB9AD\uD130 \uC774\uB984\uC73C\uB85C \uCD5C\uC2E0 OCID\uB97C \uB2E4\uC2DC \uBC1B\uC544 \uC7AC\uC870\uD68C\uD569\uB2C8\uB2E4. \uC9C4\uD589\uD560\uAE4C\uC694?"
+      );
+      if (!confirmed) return;
+
+      const idx = worldGroups.indexOf(currentGroup);
+      if (idx < 0) return;
+      const regularButton = document.getElementById("refreshExpButton");
+      const unavailableButton = document.getElementById("refreshUnavailableButton");
+      const worldSelect = document.getElementById("worldGroupSelect");
+      if (regularButton) regularButton.disabled = true;
+      if (unavailableButton) unavailableButton.disabled = true;
+      if (worldSelect) worldSelect.disabled = true;
+
+      const failedOcidNames = [];
+      try {
+        for (const char of unavailableChars) {
+          const oldOcid = char.ocid;
+          clearBasicQuerySkip(oldOcid);
+          basicMemoryCache.delete(getBasicCacheKey(oldOcid));
+          try {
+            localStorage.removeItem(getBasicCacheKey(oldOcid));
+            localStorage.removeItem(getBasicSkipKey(oldOcid));
+            localStorage.removeItem(getOcidCacheKey(currentGroup.accountId, currentGroup.worldName, char.character_name));
+          } catch (err) {
+            console.warn("Could not remove cached OCID/basic data.", err);
+          }
+
+          char.ocid = null;
+          char.basicData = null;
+          char.basicSkipped = false;
+          char.basicError = null;
+          try {
+            const idData = await enqueueBasicRequest(async () => {
+              await waitForBasicRequestSlot();
+              return fetchNexonApi("/id?character_name=" + encodeURIComponent(char.character_name));
+            });
+            if (!idData.ocid) throw new Error("OCID was not returned.");
+            char.ocid = idData.ocid;
+            try {
+              localStorage.setItem(
+                getOcidCacheKey(currentGroup.accountId, currentGroup.worldName, char.character_name),
+                char.ocid
+              );
+            } catch (err) {
+              console.warn("Refreshed OCID could not be cached.", err);
+            }
+          } catch (err) {
+            char.basicError = err.message || "OCID refresh failed.";
+            failedOcidNames.push(char.character_name);
+          }
+        }
+
+        // Include skipped records in this explicit retry; regular refreshes still skip them.
+        await selectWorldGroup(idx, true, true);
+        if (failedOcidNames.length) {
+          window.alert(
+            failedOcidNames.length + "\uBA85\uC758 OCID\uB97C \uC0C8\uB85C \uBC1B\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4: " + failedOcidNames.join(", ")
+          );
+        }
+      } finally {
+        if (regularButton) regularButton.disabled = false;
+        if (unavailableButton) unavailableButton.disabled = false;
+        if (worldSelect) worldSelect.disabled = false;
+      }
+    }
+
+    function getGradeInfo(level) {
+      if (level < 500) {
+        return { name: "미개방", slots: 0, nextDiff: 500 - level, nextName: "노비스 1단계" };
+      }
+      let current = GRADES[0];
+      let next = null;
+      for (let i = 0; i < GRADES.length; i++) {
+        if (level >= GRADES[i].min) {
+          current = GRADES[i];
+          next = GRADES[i + 1] || null;
+        }
+      }
+      return {
+        name: current.name,
+        slots: current.slots,
+        nextDiff: next ? next.min - level : 0,
+        nextName: next ? next.name : "최고 등급"
+      };
+    }
+
+    function renderResult(group, rep, basicData, unionData) {
+      const gradeInfo = getGradeInfo(currentUnionTotal);
+      const cutoff = eligibleTop42.length >= 42 ? eligibleTop42[41].character_level : 0;
+      const top42OcidSet = new Set(eligibleTop42.map(c => c.ocid));
+
+      document.getElementById("displayWorldTitle").textContent = group.worldName;
+      document.getElementById("charImage").src = basicData.character_image || "";
+      document.getElementById("charTitleName").textContent = rep.character_name;
+      document.getElementById("charWorld").textContent = group.worldName;
+      document.getElementById("charClass").textContent = rep.character_class;
+      document.getElementById("charLevel").textContent = `Lv. ${rep.character_level}`;
+
+      document.getElementById("calcUnionLevel").textContent = currentUnionTotal.toLocaleString();
+      document.getElementById("officialUnionLevel").textContent =
+        unionData.union_level != null ? Number(unionData.union_level).toLocaleString() : "-";
+      document.getElementById("unionGrade").textContent =
+        `${unionData.union_grade || gradeInfo.name} (${gradeInfo.slots}칸)`;
+      document.getElementById("nextGradeRemain").textContent =
+        gradeInfo.nextDiff > 0 ? `+${gradeInfo.nextDiff} Lv (${gradeInfo.nextName})` : "MAX";
+      document.getElementById("actualCutoff").textContent =
+        eligibleTop42.length >= 42 ? `Lv. ${cutoff}` : `42위 미만 (${eligibleTop42.length}명)`;
+
+      document.getElementById("worldCharCount").textContent = group.chars.length;
+      const refreshUnavailableButton = document.getElementById("refreshUnavailableButton");
+      const unavailableCount = group.chars.filter(c => c.basicSkipped || isBasicQuerySkipped(c.ocid)).length;
+      if (refreshUnavailableButton) {
+        refreshUnavailableButton.style.display = unavailableCount ? "inline-block" : "none";
+        refreshUnavailableButton.disabled = false;
+        refreshUnavailableButton.textContent = `\uC870\uD68C\uBD88\uAC00 \uCE90\uB9AD\uD130 OCID \uC7AC\uC870\uD68C (${unavailableCount})`;
+      }
+      const tbody = document.getElementById("charTableBody");
+      tbody.innerHTML = group.chars
+        .map((c, idx) => {
+          const isIncluded = top42OcidSet.has(c.ocid);
+          let reason = "미포함(42위 밖)";
+          if (isIncluded) reason = "유니온 합산 포함";
+          else if (c.character_level < 60) reason = "60레벨 미만 제외";
+          else if (c.character_class === "제로") reason = "제로 중복 제외";
+
+          return `
+            <tr>
+              <td>${idx + 1}</td>
+              <td>${c.character_name}</td>
+              <td>${c.character_class}</td>
+              <td>Lv. ${c.character_level}</td>
+              <td class="exp-rate">${c.basicSkipped || isBasicQuerySkipped(c.ocid) ? '<span class="exp-muted">&#xC870;&#xD68C; &#xBD88;&#xAC00;</span>' : c.basicData && Number.isFinite(c.basicData.character_exp_rate) ? `${c.basicData.character_exp_rate}%` : '<span class="exp-muted">-</span>'}</td>
+              <td><span class="badge ${isIncluded ? "badge-in" : "badge-out"}">${reason}</span></td>
+            </tr>
+          `;
+        })
+        .join("");
+    }
+
+    function calcUnionDiffForChar(targetOcid, newLv) {
+      const cloned = currentGroup.chars.map(c =>
+        c.ocid === targetOcid ? { ...c, character_level: newLv } : { ...c }
+      );
+      const simTop42 = computeUnionTop42(cloned);
+      const newTotal = simTop42.reduce((sum, c) => sum + c.character_level, 0);
+      return Math.max(0, newTotal - currentUnionTotal);
+    }
+
+    function runPotionSimulation() {
+      if (!currentGroup || typeof window.evaluatePotionOnLevel !== "function") return;
+
+      const potions = window.UNION_POTIONS || [];
+      const potionId = document.getElementById("potionSelect").value;
+      const count = 1; // Simulate every potion as a single item.
+      const onlyTop42 = document.getElementById("onlyTop42Filter").checked;
+      const onlyGain = document.getElementById("onlyGainFilter").checked;
+      const potion = potions.find(p => p.id === potionId) || potions[0];
+
+      if (!potion) return;
+
+      document.getElementById("potionDesc").textContent = potion.desc;
+
+      const top42OcidSet = new Set(eligibleTop42.map(c => c.ocid));
+      const results = [];
+
+      for (const c of currentGroup.chars) {
+        const isInTop42 = top42OcidSet.has(c.ocid);
+        if (onlyTop42 && !isInTop42) continue;
+
+        const evalRes = window.evaluatePotionOnLevel(c.character_level, potion, count, {
+          getExpForLevel: window.getRequiredExpForLevel,
+          currentExpRate: c.basicData?.character_exp_rate ?? 0
+        });
+
+        if (!evalRes.applicable) continue;
+
+        const minUnionDiff = calcUnionDiffForChar(c.ocid, evalRes.minLv);
+        const avgUnionDiff = calcUnionDiffForChar(c.ocid, evalRes.avgLv);
+        const maxUnionDiff = calcUnionDiffForChar(c.ocid, evalRes.maxLv);
+        let awardedExp = Number(evalRes.bonusExp) || 0;
+        const expForLevel = window.getRequiredExpForLevel;
+        if (typeof expForLevel === "function") {
+          let directSteps = 0;
+          if (potion.mode === "fixed_1") {
+            directSteps = Math.max(0, Math.min(count, potion.maxEffectLv - c.character_level));
+            const overSteps = count - directSteps;
+            for (let step = 0; step < directSteps; step++) awardedExp += expForLevel(c.character_level + step) || 0;
+            awardedExp += overSteps * (expForLevel(potion.capExpRefLv) || 0);
+          } else if (potion.mode === "random_1_10" && c.character_level < potion.maxEffectLv) {
+            directSteps = Math.min(potion.maxEffectLv - c.character_level, Math.round((potion.avgStep || 4.5) * count));
+          } else if (potion.mode === "achieve_200" && c.character_level < 200) {
+            directSteps = 200 - c.character_level;
+          } else if (potion.mode === "achieve_250" && c.character_level < 250) {
+            directSteps = 250 - c.character_level;
+          }
+          if (potion.mode !== "fixed_1") {
+            for (let step = 0; step < directSteps; step++) awardedExp += expForLevel(c.character_level + step) || 0;
+          }
+        }
+
+        if (onlyGain && avgUnionDiff <= 0 && maxUnionDiff <= 0) continue;
+
+        results.push({
+          char: c,
+          isInTop42,
+          evalRes,
+          charGainMin: evalRes.minLv - c.character_level,
+          charGainAvg: evalRes.avgLv - c.character_level,
+          charGainMax: evalRes.maxLv - c.character_level,
+          minUnionDiff,
+          avgUnionDiff,
+          maxUnionDiff,
+          awardedExp
+        });
+      }
+
+      const sortByPotionExp = document.getElementById("sortByPotionExp").checked;
+      results.sort((a, b) =>
+        (sortByPotionExp ? b.awardedExp - a.awardedExp : 0) ||
+        b.avgUnionDiff - a.avgUnionDiff ||
+        b.maxUnionDiff - a.maxUnionDiff ||
+        (b.isInTop42 === a.isInTop42 ? 0 : b.isInTop42 ? 1 : -1) ||
+        b.charGainAvg - a.charGainAvg ||
+        (b.evalRes.remainPercent || 0) - (a.evalRes.remainPercent || 0)
+      );
+      const summaryEl = document.getElementById("potionSummary");
+      const tableEl = document.getElementById("potionResultTable");
+      const tbodyEl = document.getElementById("potionResultBody");
+
+      if (results.length === 0) {
+        summaryEl.style.color = "#dc2626";
+        summaryEl.textContent = `조건에 맞는 사용 대상 캐릭터가 없습니다.`;
+        tableEl.style.display = "none";
+        return;
+      }
+
+      const best = results[0];
+      summaryEl.style.color = best.avgUnionDiff > 0 ? "#16a34a" : "#d97706";
+      if (best.avgUnionDiff > 0) {
+        summaryEl.textContent = `총 ${results.length}명 표시 · 최고 효율: '${best.char.character_name}' (유니온 +${best.avgUnionDiff} Lv 상승)`;
+      } else {
+        summaryEl.textContent = `⚠ 총 ${results.length}명 표시 · 현재 조건에서 유니온 레벨이 즉시 상승하는 캐릭터가 없습니다.`;
+      }
+
+      const formatExp = window.formatExpCompact || (v => v.toLocaleString());
+
+      tbodyEl.innerHTML = results
+        .map((r, idx) => {
+          const isBest = idx === 0 && r.avgUnionDiff > 0;
+          const isRandom = potion.mode === "random_1_10" && r.char.character_level < potion.maxEffectLv;
+          const pctText = r.evalRes.remainPercent > 0 ? ` (${r.evalRes.remainPercent}%)` : "";
+          const currentExpRate = Number(r.char.basicData?.character_exp_rate);
+          const currentLevelText = Number.isFinite(currentExpRate)
+            ? `Lv. ${r.char.character_level} (${currentExpRate.toFixed(1)}%)`
+            : `Lv. ${r.char.character_level} (-)`;
+
+          const statusBadge = r.isInTop42
+            ? `<span class="badge badge-in">합산 포함</span>`
+            : `<span class="badge badge-out">42위 밖</span>`;
+
+          const nextLvText = isRandom
+            ? `Lv.${r.evalRes.minLv}~${r.evalRes.maxLv} (평균 Lv.${r.evalRes.avgLv})`
+            : `Lv.${r.evalRes.avgLv}${pctText}`;
+
+          const charGainText = isRandom
+            ? `+${r.charGainMin}~+${r.charGainMax} Lv (평균 +${r.charGainAvg})`
+            : `+${r.charGainAvg} Lv${pctText}`;
+
+          const expText = r.awardedExp > 0
+            ? `<span class="exp-tag">+${formatExp(r.awardedExp)} EXP</span>`
+            : `<span class="zero">-</span>`;
+
+          const unionGainText = isRandom
+            ? (r.maxUnionDiff > 0
+                ? `<span class="plus">+${r.minUnionDiff}~+${r.maxUnionDiff} Lv</span> (평균 +${r.avgUnionDiff})`
+                : `<span class="zero">+0 Lv</span>`)
+            : (r.avgUnionDiff > 0
+                ? `<span class="plus">+${r.avgUnionDiff} Lv</span>`
+                : `<span class="zero">+0 Lv</span>`);
+
+          return `
+            <tr>
+              <td>${isBest ? '<span class="badge badge-best">최고 효율</span>' : `${idx + 1}`}</td>
+              <td>${r.char.character_name}</td>
+              <td>${r.char.character_class}</td>
+              <td>${statusBadge}</td>
+              <td>${currentLevelText}</td>
+              <td>${nextLvText}</td>
+              <td>${charGainText}</td>
+              <td>${expText}</td>
+              <td>${unionGainText}</td>
+            </tr>
+          `;
+        })
+        .join("");
+
+      tableEl.style.display = "table";
+    }
+
+    initPotionSelect();
+    initAccountData();
+  </script>
+</body>
+</html>
