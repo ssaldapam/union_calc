@@ -45,6 +45,15 @@
     .exp-value { font-variant-numeric: tabular-nums; white-space: nowrap; }
     .exp-rate { color: #2563eb; font-weight: 600; white-space: nowrap; }
     .exp-muted { color: #94a3b8; }
+    #sauna input { width: 76px; padding: 9px; }
+    #sauna label, #sauna strong { font-size: 14px; }
+    #sauna select { flex: 0 1 auto; min-width: 0; }
+    #sauna .scroll { overflow: auto; max-height: 380px; margin-top: 12px; }
+    #sauna table { margin: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    #sauna th { position: sticky; top: 0; }
+    #sauna td, #sauna th { text-align: right; }
+    #sauna :is(td,th):first-child { text-align: left; }
+    #sauna tr:hover { background: #fff7ed; }
   </style>
 </head>
 <body>
@@ -61,6 +70,31 @@
       </div>
       <div id="statusMsg" class="info">API 키 확인 중...</div>
     </div>
+
+    <section class="card" id="sauna">
+      <h2>VIP 사우나 효율표</h2>
+      <div class="row">
+        <strong>남은 시간</strong>
+        <label><input type="number" id="saunaHours" min="0" placeholder="0"> 시간</label>
+        <label><input type="number" id="saunaMinutes" min="0" max="59" placeholder="0"> 분</label>
+        <label><input type="number" id="saunaSeconds" min="0" max="59" placeholder="0"> 초</label>
+        <select id="saunaMode" aria-label="사우나 계산 대상">
+          <option value="levels">레벨별 비교 (0% 시작)</option>
+          <option value="chars" disabled>내 캐릭터별 비교</option>
+        </select>
+        <select id="saunaSort" aria-label="사우나 정렬 기준" hidden>
+          <option value="union">유니온 상승 높은 순</option>
+          <option value="exp">지급 경험치 높은 순</option>
+        </select>
+      </div>
+      <div id="saunaNote" class="info" role="status"></div>
+      <div class="scroll">
+        <table aria-label="VIP 사우나 경험치 계산 결과">
+          <thead id="saunaHead"></thead>
+          <tbody id="saunaBody"></tbody>
+        </table>
+      </div>
+    </section>
 
     <div id="resultSection" style="display:none;">
       <div class="card">
@@ -157,6 +191,7 @@
   <script src="./config.js"></script>
   <script src="./expTable.js"></script>
   <script src="./potions.js"></script>
+  <script src="./sauna.js"></script>
   <script>
     const BASE_URL = "https://open.api.nexon.com/maplestory/v1";
     let apiKey = "";
@@ -543,6 +578,7 @@
       const statusMsg = document.getElementById("statusMsg");
       const group = worldGroups[idx];
       currentGroup = group;
+      setSaunaGroup(null);
       const refreshExpButton = document.getElementById("refreshExpButton");
       if (refreshExpButton) refreshExpButton.disabled = forceBasicRefresh;
 
@@ -566,6 +602,7 @@
         currentUnionTotal = eligibleTop42.reduce((sum, c) => sum + c.character_level, 0);
 
         renderResult(group, rep, basicData, unionData);
+        setSaunaGroup(group);
         runPotionSimulation();
         document.getElementById("resultSection").style.display = "block";
         statusMsg.className = "info";
@@ -897,6 +934,8 @@
       tableEl.style.display = "table";
     }
 
+    document.getElementById("sauna").addEventListener("input", renderSauna);
+    renderSauna();
     initPotionSelect();
     initAccountData();
   </script>
